@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZenNotes - Minimaliste</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --sidebar-bg: #ffffff;
+            --accent-color: #6366f1;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --border-color: #e5e7eb;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Barre latérale */
+        .sidebar {
+            width: 320px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .btn-add {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: opacity 0.2s;
+        }
+
+        .btn-add:hover { opacity: 0.9; }
+
+        .notes-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .note-item {
+            padding: 15px 20px;
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.2s;
+            position: relative;
+        }
+
+        .note-item:hover { background: #f9fafb; }
+        .note-item.active {
+            background: #eef2ff;
+            border-left: 4px solid var(--accent-color);
+        }
+
+        .note-item h3 {
+            font-size: 0.95rem;
+            margin-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .note-item p {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .delete-btn {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #ef4444;
+            opacity: 0;
+            transition: opacity 0.2s;
+            padding: 5px;
+        }
+
+        .note-item:hover .delete-btn { opacity: 1; }
+
+        /* Zone d'édition */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+
+        #note-title {
+            padding: 30px 40px 10px 40px;
+            font-size: 2rem;
+            font-weight: 700;
+            border: none;
+            outline: none;
+            width: 100%;
+        }
+
+        #note-body {
+            flex: 1;
+            padding: 10px 40px 40px 40px;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            border: none;
+            outline: none;
+            resize: none;
+            color: #374151;
+        }
+
+        .placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+            flex-direction: column;
+        }
+
+        .placeholder i { font-size: 4rem; margin-bottom: 20px; opacity: 0.2; }
+
+        /* Scrollbar style */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h2 style="font-size: 1.2rem;">Mes Notes</h2>
+            <button class="btn-add" onclick="createNewNote()"><i class="fas fa-plus"></i></button>
+        </div>
+        <div id="notes-list" class="notes-list">
+            </div>
+    </aside>
+
+    <main class="editor-container" id="editor">
+        <div id="empty-state" class="placeholder">
+            <i class="fas fa-pen-nib"></i>
+            <p>Sélectionnez une note ou créez-en une nouvelle</p>
+        </div>
+        <div id="active-editor" style="display: none; height: 100%; flex-direction: column;">
+            <input type="text" id="note-title" placeholder="Titre de la note...">
+            <textarea id="note-body" placeholder="Commencez à écrire..."></textarea>
+        </div>
+    </main>
+
+    <script>
+        let notes = JSON.parse(localStorage.getItem('zen-notes')) || [];
+        let activeNoteId = null;
+
+        const notesListElem = document.getElementById('notes-list');
+        const titleInput = document.getElementById('note-title');
+        const bodyInput = document.getElementById('note-body');
+        const emptyState = document.getElementById('empty-state');
+        const activeEditor = document.getElementById('active-editor');
+
+        function saveToStorage() {
+            localStorage.setItem('zen-notes', JSON.stringify(notes));
+        }
+
+        function createNewNote() {
+            const newNote = {
+                id: Date.now().toString(),
+                title: "Nouvelle Note",
+                content: "",
+                updated: new Date().toISOString()
+            };
+            notes.unshift(newNote);
+            saveToStorage();
+            renderNotesList();
+            selectNote(newNote.id);
+        }
+
+        function selectNote(id) {
+            activeNoteId = id;
+            const note = notes.find(n => n.id === id);
+            
+            emptyState.style.display = 'none';
+            activeEditor.style.display = 'flex';
+            
+            titleInput.value = note.title;
+            bodyInput.value = note.content;
+            
+            renderNotesList();
+        }
+
+        function deleteNote(e, id) {
+            e.stopPropagation();
+            notes = notes.filter(n => n.id !== id);
+            if (activeNoteId === id) {
+                activeNoteId = null;
+                activeEditor.style.display = 'none';
+                emptyState.style.display = 'flex';
+            }
+            saveToStorage();
+            renderNotesList();
+        }
+
+        function updateNote() {
+            if (!activeNoteId) return;
+            const index = notes.findIndex(n => n.id === activeNoteId);
+            notes[index].title = titleInput.value || "Sans titre";
+            notes[index].content = bodyInput.value;
+            notes[index].updated = new Date().toISOString();
+            
+            // Remonter la note modifiée en haut de liste
+            const movedNote = notes.splice(index, 1)[0];
+            notes.unshift(movedNote);
+            
+            saveToStorage();
+            renderNotesList();
+        }
+
+        function renderNotesList() {
+            notesListElem.innerHTML = '';
+            notes.forEach(note => {
+                const date = new Date(note.updated).toLocaleDateString('fr-FR', {hour: '2-digit', minute:'2-digit'});
+                const div = document.createElement('div');
+                div.className = `note-item ${note.id === activeNoteId ? 'active' : ''}`;
+                div.onclick = () => selectNote(note.id);
+                div.innerHTML = `
+                    <h3>${note.title}</h3>
+                    <p>${date}</p>
+                    <span class="delete-btn" onclick="deleteNote(event, '${note.id}')"><i class="fas fa-trash"></i></span>
+                `;
+                notesListElem.appendChild(div);
+            });
+        }
+
+        titleInput.oninput = updateNote;
+        bodyInput.oninput = updateNote;
+
+        // Initialisation
+        renderNotesList();
+    </script>
+</body>
+</html>
